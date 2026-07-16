@@ -1,0 +1,171 @@
+{
+  "name": "GetYourJob - Reply Detection (Workflow C)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": "every_hour"
+      },
+      "id": "trigger-cron",
+      "name": "Schedule Trigger (1h)",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [100, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://your-api-domain.com/api/internal/outreach/pending-threads",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.N8N_WEBHOOK_SECRET }}"
+            }
+          ]
+        }
+      },
+      "id": "get-threads",
+      "name": "GET Pending Threads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [300, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "loop-threads",
+      "name": "Split Into Batches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://gmail.googleapis.com/gmail/v1/users/me/threads/{{ $json.thread_id }}",
+        "authentication": "oAuth2",
+        "genericAuthType": "oauth2"
+      },
+      "id": "gmail-fetch",
+      "name": "Gmail Fetch Thread",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [700, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.messages.length > 1 }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-reply",
+      "name": "If Replied",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://your-api-domain.com/api/internal/outreach/mark-replied",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "id",
+              "value": "={{ $node[\"Split Into Batches\"].json.id }}"
+            },
+            {
+              "name": "reply_excerpt",
+              "value": "={{ $json.messages[$json.messages.length - 1].snippet }}"
+            }
+          ]
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.N8N_WEBHOOK_SECRET }}"
+            }
+          ]
+        }
+      },
+      "id": "post-reply",
+      "name": "POST Mark Replied",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1100, 150]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger (1h)": {
+      "main": [
+        [
+          {
+            "node": "GET Pending Threads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Pending Threads": {
+      "main": [
+        [
+          {
+            "node": "Split Into Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Into Batches": {
+      "main": [
+        [
+          {
+            "node": "Gmail Fetch Thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Fetch Thread": {
+      "main": [
+        [
+          {
+            "node": "If Replied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Replied": {
+      "main": [
+        [
+          {
+            "node": "POST Mark Replied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

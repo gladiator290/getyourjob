@@ -1,0 +1,169 @@
+{
+  "name": "GetYourJob - Expired Job Cleanup (Workflow D)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": "every_day_at_midnight"
+      },
+      "id": "trigger-cron",
+      "name": "Schedule Trigger (Daily)",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [100, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://your-api-domain.com/api/internal/job-listings/stale",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.N8N_WEBHOOK_SECRET }}"
+            }
+          ]
+        }
+      },
+      "id": "get-stale-jobs",
+      "name": "GET Stale Listings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [300, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "loop-jobs",
+      "name": "Split Into Batches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "method": "HEAD",
+        "url": "={{ $json.apply_url }}",
+        "options": {
+          "redirect": "follow"
+        }
+      },
+      "id": "check-url",
+      "name": "Check Apply URL Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [700, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "numeric": [
+            {
+              "value1": "={{ $node[\"Check Apply URL Status\"].statusCode }}",
+              "operation": "greaterEqual",
+              "value2": 400
+            }
+          ]
+        }
+      },
+      "id": "if-dead",
+      "name": "If URL is Dead",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://your-api-domain.com/api/internal/job-listings/deactivate",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "id",
+              "value": "={{ $node[\"Split Into Batches\"].json.id }}"
+            }
+          ]
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.N8N_WEBHOOK_SECRET }}"
+            }
+          ]
+        }
+      },
+      "id": "post-deactivate",
+      "name": "POST Deactivate Listing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1100, 150]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger (Daily)": {
+      "main": [
+        [
+          {
+            "node": "GET Stale Listings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Stale Listings": {
+      "main": [
+        [
+          {
+            "node": "Split Into Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Into Batches": {
+      "main": [
+        [
+          {
+            "node": "Check Apply URL Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Apply URL Status": {
+      "main": [
+        [
+          {
+            "node": "If URL is Dead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If URL is Dead": {
+      "main": [
+        [
+          {
+            "node": "POST Deactivate Listing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
